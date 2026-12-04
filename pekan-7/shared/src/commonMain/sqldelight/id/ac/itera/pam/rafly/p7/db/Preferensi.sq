@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS PreferensiEntity (
+    kunci TEXT NOT NULL PRIMARY KEY,
+    nilai TEXT NOT NULL
+);
+
+simpan:
+INSERT OR REPLACE INTO PreferensiEntity(kunci, nilai) VALUES (?, ?);
+
+ambil:
+SELECT nilai FROM PreferensiEntity WHERE kunci = ?;
+
+semua:
+SELECT * FROM PreferensiEntity;
