@@ -5,7 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
+import id.ac.itera.laporkampus.data.DriverFactory
+import id.ac.itera.laporkampus.ui.FotoBukti
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -13,7 +16,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            App()
+            App(
+                driverFactory = DriverFactory(applicationContext),
+                slotFoto = { FotoBukti() },
+                kunciGemini = BuildConfig.GEMINI_API_KEY
+            )
         }
     }
 }
@@ -21,5 +28,5 @@ class MainActivity : ComponentActivity() {
 @Preview
 @Composable
 fun AppAndroidPreview() {
-    App()
+    App(DriverFactory(LocalContext.current))
 }
