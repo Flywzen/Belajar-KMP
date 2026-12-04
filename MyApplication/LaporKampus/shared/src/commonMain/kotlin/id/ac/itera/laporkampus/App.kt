@@ -12,21 +12,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import id.ac.itera.laporkampus.ai.AsistenGemini
-import id.ac.itera.laporkampus.ai.buatClientGemini
 import id.ac.itera.laporkampus.data.DriverFactory
-import id.ac.itera.laporkampus.data.PenyimpanDrafDb
-import id.ac.itera.laporkampus.data.SumberLaporanOffline
-import id.ac.itera.laporkampus.db.LaporKampusDb
+import id.ac.itera.laporkampus.data.PenyimpanDraf
+import id.ac.itera.laporkampus.di.dataModule
+import id.ac.itera.laporkampus.di.uiModule
 import id.ac.itera.laporkampus.nav.RuteAsisten
 import id.ac.itera.laporkampus.nav.RuteBeranda
 import id.ac.itera.laporkampus.nav.RuteDetail
@@ -46,6 +42,10 @@ import id.ac.itera.laporkampus.ui.LayarProfil
 import id.ac.itera.laporkampus.ui.ProfilViewModel
 import id.ac.itera.laporkampus.ui.theme.KyotoDuskPalette
 import id.ac.itera.laporkampus.ui.theme.KyotoDuskTheme
+import org.koin.compose.KoinApplication
+import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 @Composable
 fun App(
@@ -53,28 +53,27 @@ fun App(
     slotFoto: @Composable () -> Unit = {},
     kunciGemini: String = ""
 ) {
-    val profilVm = viewModel { ProfilViewModel() }
-    val profilState by profilVm.uiState.collectAsState()
+    KoinApplication(application = {
+        modules(dataModule(driverFactory, kunciGemini), uiModule)
+    }) {
+        val profilVm: ProfilViewModel = koinViewModel()
+        val profilState by profilVm.uiState.collectAsState()
 
-    KyotoDuskTheme(darkTheme = profilState.darkMode) {
-        LaporKampusApp(
-            driverFactory = driverFactory,
-            profilVm = profilVm,
-            slotFoto = slotFoto,
-            kunciGemini = kunciGemini
-        )
+        KyotoDuskTheme(darkTheme = profilState.darkMode) {
+            LaporKampusApp(
+                profilVm = profilVm,
+                slotFoto = slotFoto
+            )
+        }
     }
 }
 
 @Composable
 fun LaporKampusApp(
-    driverFactory: DriverFactory,
     profilVm: ProfilViewModel,
-    slotFoto: @Composable () -> Unit = {},
-    kunciGemini: String = ""
+    slotFoto: @Composable () -> Unit = {}
 ) {
-    val db = remember { LaporKampusDb(driverFactory.createDriver()) }
-    val sumber = remember { SumberLaporanOffline(db) }
+    val penyimpanDraf: PenyimpanDraf = koinInject()
     val nav = rememberNavController()
 
     Scaffold(
@@ -109,34 +108,32 @@ fun LaporKampusApp(
                 LayarDaftar(
                     bukaDetail = { id -> nav.navigate(RuteDetail(id)) },
                     bukaForm = { nav.navigate(RuteForm) },
-                    vm = viewModel { DaftarViewModel(sumber) }
+                    vm = koinViewModel<DaftarViewModel>()
                 )
             }
             composable<RuteDetail> { entry ->
                 val id = entry.toRoute<RuteDetail>().id
-                val vm = viewModel(key = "detail-$id") { DetailViewModel(id, sumber) }
+                val vm = koinViewModel<DetailViewModel>(
+                    key = "detail-$id",
+                    parameters = { parametersOf(id) }
+                )
                 val state by vm.uiState.collectAsState()
                 LayarDetail(state = state, kembali = { nav.popBackStack() })
             }
             composable<RuteForm> {
                 FormLaporanScreen(
                     selesai = { nav.popBackStack() },
-                    vm = viewModel {
-                        FormLaporanViewModel(
-                            draf = PenyimpanDrafDb(db.drafQueries),
-                            sumber = sumber
-                        )
-                    },
+                    vm = koinViewModel<FormLaporanViewModel>(),
                     slotFoto = slotFoto
                 )
             }
             composable<RuteAsisten> {
                 LayarAsisten(
-                    vm = viewModel { AsistenViewModel(AsistenGemini(buatClientGemini(), kunciGemini)) },
+                    vm = koinViewModel<AsistenViewModel>(),
                     onPakai = { saran ->
                         val lokasi = if (saran.gedung == "Tidak disebut") "" else saran.gedung
                         val judul = saran.judulRingkas.ifBlank { "${saran.kategori} (${saran.urgensi})" }
-                        db.drafQueries.simpanDraf(judul, lokasi, saran.kategori)
+                        penyimpanDraf.simpan(judul, lokasi, saran.kategori)
                         nav.navigate(RuteForm)
                     }
                 )
