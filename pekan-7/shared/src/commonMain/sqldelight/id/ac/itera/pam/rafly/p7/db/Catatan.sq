@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS CatatanEntity (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    judul TEXT NOT NULL,
+    isi TEXT NOT NULL
+);
+
+semua:
+SELECT * FROM CatatanEntity ORDER BY id DESC;
+
+tambah:
+INSERT INTO CatatanEntity(judul, isi) VALUES (?, ?);
+
+hapus:
+DELETE FROM CatatanEntity WHERE id = ?;
