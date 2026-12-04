@@ -19,6 +19,7 @@ data class FormLaporanUiState(
     val deskripsi: String = "",
     val errorJudul: String? = null,
     val errorLokasi: String? = null,
+    val errorKirim: String? = null,
     val sedangKirim: Boolean = false,
     val sudahTerkirim: Boolean = false,
     val adaDraf: Boolean = false
@@ -83,6 +84,11 @@ class FormLaporanViewModel(
         draf?.simpan(st.judul, st.lokasi, st.kategori)
     }
 
+    fun kosongkan() {
+        draf?.hapus()
+        _uiState.value = FormLaporanUiState()
+    }
+
     fun kirim(onSukses: () -> Unit = {}) {
         val st = _uiState.value
         val errJudul = if (st.judul.isBlank()) "Judul laporan tidak boleh kosong" else null
@@ -93,14 +99,23 @@ class FormLaporanViewModel(
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(sedangKirim = true) }
-            sumber?.tambah(st.judul, st.lokasi, st.kategori, st.deskripsi)
-            draf?.hapus()
-            pemberitahu.beriTahu("Laporan '${st.judul}' berhasil dikirim")
-            _uiState.update {
-                it.copy(sedangKirim = false, sudahTerkirim = true, adaDraf = false)
+            _uiState.update { it.copy(sedangKirim = true, errorKirim = null) }
+            try {
+                sumber?.tambah(st.judul, st.lokasi, st.kategori, st.deskripsi)
+                draf?.hapus()
+                pemberitahu.beriTahu("Laporan '${st.judul}' berhasil dikirim")
+                _uiState.update {
+                    it.copy(sedangKirim = false, sudahTerkirim = true, adaDraf = false)
+                }
+                onSukses()
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        sedangKirim = false,
+                        errorKirim = e.message ?: "Gagal mengirim laporan"
+                    )
+                }
             }
-            onSukses()
         }
     }
 }
