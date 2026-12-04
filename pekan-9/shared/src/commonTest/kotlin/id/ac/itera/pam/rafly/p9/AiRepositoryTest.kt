@@ -12,4 +12,11 @@ class AiRepositoryTest {
         val hasil = repo.tanya(prompt).getOrThrow()
         assertTrue(hasil.contains("Kotlin Multiplatform"))
     }
+
+    @Test
+    fun realAiRepositoryFallbackSaatApiKeyKosong() = runBlocking {
+        val repo = RealAiRepository(apiKey = "")
+        val hasil = repo.tanya("Bagaimana cek jadwal kuliah?").getOrThrow()
+        assertTrue(hasil.contains("SIAKAD ITERA"))
+    }
 }
