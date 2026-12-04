@@ -3,8 +3,10 @@ package id.ac.itera.laporkampus
 import id.ac.itera.laporkampus.data.DrafLaporan
 import id.ac.itera.laporkampus.data.PenyimpanDraf
 import id.ac.itera.laporkampus.data.SumberLaporan
+import id.ac.itera.laporkampus.data.artiStatus
 import id.ac.itera.laporkampus.model.Laporan
 import id.ac.itera.laporkampus.platform.Pemberitahu
+import id.ac.itera.laporkampus.ui.FormLaporanUiState
 import id.ac.itera.laporkampus.ui.FormLaporanViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -47,11 +50,12 @@ class FormLaporanViewModelTest {
         override fun hapus() { data = null }
     }
 
-    private class SumberPalsu : SumberLaporan {
+    private class SumberPalsu(var gagal: Boolean = false) : SumberLaporan {
         val items = MutableStateFlow<List<Laporan>>(emptyList())
         override fun semua(): Flow<List<Laporan>> = items
         override fun byId(id: Int): Flow<Laporan?> = items.map { list -> list.find { it.id == id } }
         override suspend fun tambah(judul: String, lokasi: String, kategori: String, deskripsi: String) {
+            if (gagal) error("Jaringan terputus")
             items.value = items.value + Laporan(items.value.size + 1, judul, lokasi, kategori, deskripsi)
         }
     }
@@ -61,10 +65,38 @@ class FormLaporanViewModelTest {
         override fun beriTahu(pesan: String) { log.add(pesan) }
     }
 
+    // --- 4 Test bisaKirim (Arrange - Act - Assert) ---
+
+    @Test
+    fun bisaKirimFalseSaatKosong() {
+        val state = FormLaporanUiState()
+        assertFalse(state.bisaKirim)
+    }
+
+    @Test
+    fun bisaKirimFalseSaatHanyaSpasi() {
+        val state = FormLaporanUiState(judul = "   ", lokasi = "   ")
+        assertFalse(state.bisaKirim)
+    }
+
+    @Test
+    fun bisaKirimFalseSaatLokasiKosong() {
+        val state = FormLaporanUiState(judul = "Lampu Mati", lokasi = "")
+        assertFalse(state.bisaKirim)
+    }
+
+    @Test
+    fun bisaKirimTrueSaatJudulDanLokasiValid() {
+        val state = FormLaporanUiState(judul = "Lampu Mati", lokasi = "GKU 1 R202")
+        assertTrue(state.bisaKirim)
+    }
+
+    // --- 2 Test FormLaporanViewModel (berhasil & gagal) ---
+
     @Test
     fun kirimValidMenyimpanLaporanDanMenghapusDraf() = runTest(dispatcher) {
         val draf = DrafPalsu()
-        val sumber = SumberPalsu()
+        val sumber = SumberPalsu(gagal = false)
         val pemberitahu = PemberitahuPalsu()
         val vm = FormLaporanViewModel(draf = draf, sumber = sumber, pemberitahu = pemberitahu)
 
@@ -80,9 +112,36 @@ class FormLaporanViewModelTest {
 
         assertTrue(dipanggil)
         assertTrue(vm.uiState.value.sudahTerkirim)
+        assertNull(vm.uiState.value.errorKirim)
         assertEquals(1, sumber.items.value.size)
         assertEquals("Lampu Lab Mati", sumber.items.value.first().judul)
-        assertEquals(null, draf.data)
+        assertNull(draf.data)
         assertEquals(1, pemberitahu.log.size)
+    }
+
+    @Test
+    fun kirimGagalMenampilkanErrorDanTidakMenghapusDraf() = runTest(dispatcher) {
+        val draf = DrafPalsu()
+        val sumber = SumberPalsu(gagal = true)
+        val pemberitahu = PemberitahuPalsu()
+        val vm = FormLaporanViewModel(draf = draf, sumber = sumber, pemberitahu = pemberitahu)
+
+        vm.ubahJudul("Keran Bocor")
+        vm.ubahLokasi("Toilet GKU 2")
+
+        var dipanggil = false
+        vm.kirim { dipanggil = true }
+        advanceUntilIdle()
+
+        assertFalse(dipanggil)
+        assertFalse(vm.uiState.value.sudahTerkirim)
+        assertEquals("Jaringan terputus", vm.uiState.value.errorKirim)
+        assertNotNull(draf.data)
+        assertEquals(0, pemberitahu.log.size)
+    }
+
+    @Test
+    fun artiStatusMenanganiKode3xx() {
+        assertEquals("Dialihkan (301)", artiStatus(301))
     }
 }
